@@ -58,7 +58,9 @@ negative tests, so they do not block by default; change that with `--fail-on` in
 ## Jenkins setup
 
 1. Install plugins: Pipeline, Git, **Generic Webhook Trigger**; optional HTML Publisher.
-2. Agent needs docker + compose v2, python3 with `venv`, git.
+2. Agent needs git and Python 3.10+ on PATH (`python` on Windows, `python3` on Linux). The Jenkinsfile calls
+   `scripts/stage.py`, so it runs on **Windows and Linux agents**. Build parameter `CORE_MODE=local` (default) runs the
+   mock core as a Python process; `docker` needs docker + compose v2. Tick `INJECT_FAULT` to demo a REJECTED release.
 3. New *Pipeline script from SCM* job pointing at this repo. Run it once manually so Jenkins registers the trigger.
 4. Webhooks (token `core-regression`, change it in the `Jenkinsfile`):
    - **Code commit:** GitLab/GitHub webhook to `http://<jenkins>/generic-webhook-trigger/invoke?token=core-regression`,
@@ -68,11 +70,24 @@ negative tests, so they do not block by default; change that with `--fail-on` in
 5. `pollSCM` is enabled as a fallback so commits are still picked up if a webhook is lost.
    Note the sandbox uses host port 18080, so `disableConcurrentBuilds()` is set.
 
+## GitHub Actions (cloud copy of the pipeline)
+
+`.github/workflows/regression.yml` runs the same five stages on every push to `main`, in docker mode, and uploads
+`dashboard.html` as a build artifact (Actions tab, open the run, Artifacts). Use **Run workflow** with
+`inject_fault` ticked to see a REJECTED run. The job fails when the release is rejected.
+
+## Stage commands (identical everywhere)
+
+```
+python scripts/stage.py checkout | deploy | regression | parse | teardown | report
+```
+Environment: `CORE_MODE` (local|docker), `CORE_PORT`, `IMAGE_TAG`, `MOCK_INJECT_FAULT`, `CORE_URL`.
+
 ## Limits
 
-- The `Jenkinsfile`, Robot suites and `docker-compose.yml` were written but not executed in the authoring
-  environment (no Docker daemon, no Robot install). The parser, RTM generator and mock core
-  have unit tests and were run end to end against each other. Expect to fix small
-  things on first run, most likely plugin names and the Robot 6/7 differences.
+- The Robot suites and the local runner have been run on Windows (10 tests: 9 passed, 1 skipped, also against the
+  Render-hosted core). The `Jenkinsfile`, the GitHub Actions workflow and docker mode were written and their
+  stage logic tested, but not yet run inside Jenkins or Actions. Expect small first-run fixes, most likely
+  Jenkins plugin names.
 - The Wireshark regex matches common dissector labels (`5GSM cause: ... (0x1b)`); check it against your own dumps.
 - The SSH library rejects unknown host keys by default; `trust_unknown_host=True` is for lab use only.

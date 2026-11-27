@@ -1,8 +1,26 @@
-// Core regression pipeline.
+// Core regression pipeline - runs on Windows and Linux Jenkins agents.
 // Triggered by webhook (Generic Webhook Trigger plugin) on a new core image build or code commit.
-// Requires on the agent: docker + compose v2, python3 (venv), git.
+// Agent needs: git and Python 3.10+ on PATH ("python" on Windows, "python3" on Linux).
+// CORE_MODE=docker additionally needs docker + compose v2; the default "local" runs the mock core as a process.
+
+// Every stage calls scripts/stage.py, so the same code runs here, locally and in GitHub Actions.
+def runStage(String name) {
+    if (isUnix()) {
+        sh "python3 scripts/stage.py ${name}"
+    } else {
+        bat "python scripts\\stage.py ${name}"
+    }
+}
+
 pipeline {
     agent any
+
+    parameters {
+        choice(name: 'CORE_MODE', choices: ['local', 'docker'],
+               description: 'local = mock core as a Python process; docker = docker compose sandbox')
+        booleanParam(name: 'INJECT_FAULT', defaultValue: false,
+                     description: 'Make the core fail PDU sessions with NAS cause #19 (to demo a REJECTED release)')
+    }
 
     options {
         timestamps()
@@ -32,6 +50,8 @@ pipeline {
     environment {
         CORE_PORT            = '18080'
         COMPOSE_PROJECT_NAME = "core-ci-${env.BUILD_NUMBER}"
+        CORE_MODE            = "${params.CORE_MODE ?: 'local'}"
+        MOCK_INJECT_FAULT    = "${params.INJECT_FAULT ? '1' : '0'}"
         // Webhook value wins; else short commit; else "dev".
         IMAGE_TAG            = "${env.IMAGE_TAG_HOOK ?: (env.COMMIT_HOOK ? env.COMMIT_HOOK.take(8) : 'dev')}"
     }
@@ -40,15 +60,13 @@ pipeline {
         stage('Checkout Code') {
             steps {
                 checkout scm
-                sh 'rm -rf artifacts && mkdir -p artifacts'
-                sh 'scripts/bootstrap.sh'
-                sh '.venv/bin/python -m pytest -q'   // fail fast if the tooling itself is broken
+                script { runStage('checkout') }   // venv, dependencies, unit tests of the tooling
             }
         }
 
         stage('Deploy Core Sandbox') {
             steps {
-                sh 'scripts/deploy_sandbox.sh'
+                script { runStage('deploy') }
             }
         }
 
@@ -56,23 +74,22 @@ pipeline {
             steps {
                 // catchError: mark failed but keep going, so logs, report and teardown still happen.
                 catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-                    sh 'scripts/run_regression.sh'
+                    script { runStage('regression') }
                 }
             }
         }
 
         stage('Parse Logs') {
             steps {
-                sh 'scripts/collect_logs.sh'
                 catchError(buildResult: 'FAILURE', stageResult: 'FAILURE') {
-                    sh '.venv/bin/python -m tools.log_parser artifacts/core.log --out artifacts/findings.json'
+                    script { runStage('parse') }
                 }
             }
         }
 
         stage('Teardown Environment') {
             steps {
-                sh 'scripts/teardown.sh'
+                script { runStage('teardown') }
             }
         }
     }
@@ -80,17 +97,11 @@ pipeline {
     post {
         always {
             // Safety net if an earlier stage aborted before Teardown (idempotent).
-            sh 'scripts/teardown.sh || true'
+            script { runStage('teardown') }
             // Dashboard + RTM sign-off. Non-zero exit = REJECTED, which fails the build.
-            sh '''.venv/bin/python -m tools.rtm_report \
-                    --robot-output artifacts/robot/output.xml \
-                    --requirements config/requirements.yaml \
-                    --findings artifacts/findings.json \
-                    --html artifacts/dashboard.html --json artifacts/rtm.json \
-                    --build "$BUILD_NUMBER" --image-tag "$IMAGE_TAG"'''
+            script { runStage('report') }
             archiveArtifacts artifacts: 'artifacts/**', allowEmptyArchive: true, fingerprint: true
             // Optional (HTML Publisher plugin): publishHTML([reportDir: 'artifacts', reportFiles: 'dashboard.html', reportName: 'Core Regression Dashboard', keepAll: true, allowMissing: true, alwaysLinkToLastBuild: true])
-            // Optional (Robot Framework plugin): robot outputPath: 'artifacts/robot'
         }
     }
 }
