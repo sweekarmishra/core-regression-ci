@@ -1,0 +1,59 @@
+name: core-regression
+
+# Cloud copy of the Jenkins pipeline: same five stages, same scripts/stage.py.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      inject_fault:
+        description: "Inject NAS cause #19 so the release is REJECTED (demo)"
+        type: boolean
+        default: false
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CORE_MODE: docker
+      CORE_PORT: "18080"
+      IMAGE_TAG: ${{ github.sha }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      MOCK_INJECT_FAULT: ${{ inputs.inject_fault && '1' || '0' }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Prepare tooling (venv, dependencies, unit tests)
+        run: python scripts/stage.py checkout
+
+      - name: Deploy Core Sandbox
+        run: python scripts/stage.py deploy
+
+      - name: Execute Automated Regression
+        run: python scripts/stage.py regression
+
+      - name: Parse Logs
+        if: always()
+        run: python scripts/stage.py parse
+
+      - name: Teardown Environment
+        if: always()
+        run: python scripts/stage.py teardown
+
+      - name: RTM sign-off report
+        if: always()
+        run: python scripts/stage.py report
+
+      - name: Upload dashboard and results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-dashboard-${{ github.run_number }}
+          path: artifacts/
