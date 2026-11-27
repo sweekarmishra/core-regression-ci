@@ -1,0 +1,11 @@
+# Core sandbox. To test a real core, replace `build:` with the registry image,
+# e.g.  image: registry.local/5gc/core:${IMAGE_TAG}
+services:
+  core:
+    build: ./mock_core
+    image: core-sandbox:${IMAGE_TAG:-dev}
+    environment:
+      CORE_PORT: "8080"
+      MOCK_INJECT_FAULT: "${MOCK_INJECT_FAULT:-0}"
+    ports:
+      - "127.0.0.1:${CORE_PORT:-18080}:8080"

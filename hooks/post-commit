@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Git post-commit hook: fire the Jenkins pipeline for every local commit.
+# Install:  cp hooks/post-commit .git/hooks/post-commit && chmod +x .git/hooks/post-commit
+# Config:   JENKINS_URL (default http://localhost:8080), JENKINS_HOOK_TOKEN (default core-regression)
+JENKINS_URL="${JENKINS_URL:-http://localhost:8080}"
+TOKEN="${JENKINS_HOOK_TOKEN:-core-regression}"
+commit="$(git rev-parse HEAD)"
+ref="$(git symbolic-ref -q HEAD || echo detached)"
+curl -fsS --max-time 5 -X POST -H 'Content-Type: application/json' \
+  -d "{\"commit\":\"${commit}\",\"ref\":\"${ref}\"}" \
+  "${JENKINS_URL}/generic-webhook-trigger/invoke?token=${TOKEN}" >/dev/null \
+  && echo "Jenkins triggered for ${commit:0:8}" \
+  || echo "warning: could not reach Jenkins webhook (commit unaffected)" >&2
+exit 0

@@ -1,0 +1,49 @@
+# Requirement baseline for the RTM. Tests link to a requirement by carrying its
+# ID as a Robot tag (e.g. [Tags]  REQ-PDU-001).
+# mandatory: true  -> must PASS for release sign-off
+# mandatory: false -> reported, but never blocks sign-off
+requirements:
+  - id: REQ-SYS-001
+    title: Core exposes a health endpoint that reports UP
+    spec: "Operational requirement"
+    mandatory: true
+
+  - id: REQ-REG-001
+    title: A UE with a valid SUPI registers successfully
+    spec: "3GPP TS 23.502 4.2.2.2 (Registration)"
+    mandatory: true
+
+  - id: REQ-REG-002
+    title: "An illegal UE is rejected (5GMM cause #3)"
+    spec: "3GPP TS 24.501 (5GMM cause #3)"
+    mandatory: true
+
+  - id: REQ-PDU-001
+    title: PDU session on DNN "internet" is established and an IPv4 address is allocated
+    spec: "3GPP TS 23.502 4.3.2 (PDU Session Establishment)"
+    mandatory: true
+
+  - id: REQ-PDU-002
+    title: PDU session on DNN "ims" is established
+    spec: "3GPP TS 23.502 4.3.2"
+    mandatory: true
+
+  - id: REQ-PDU-003
+    title: "PDU session on an unknown DNN is rejected (5GSM cause #27)"
+    spec: "3GPP TS 24.501 (5GSM cause #27)"
+    mandatory: true
+
+  - id: REQ-PDU-004
+    title: PDU session release frees the SM context
+    spec: "3GPP TS 23.502 4.3.4 (PDU Session Release)"
+    mandatory: true
+
+  - id: REQ-PDU-005
+    title: PDU session for an unregistered UE is rejected
+    spec: "3GPP TS 23.502 4.3.2"
+    mandatory: true
+
+  - id: REQ-CLI-001
+    title: Node CLI is reachable over SSH and answers commands
+    spec: "Operational requirement (runs only when CLI_HOST is set)"
+    mandatory: false
